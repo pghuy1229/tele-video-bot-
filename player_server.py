@@ -204,9 +204,11 @@ if (Hls.isSupported()) {{
         m3u8_text = decode_qmhsex_data_png(d_resp.content)
         return m3u8_text, origin + "/", embed_url
 
-    async def _resolve_heovl_m3u8(self, item: dict) -> Tuple[str, str, str]:
-        http = self._proxy_http or self._http
-        assert http is not None
+    async def _fetch_heovl_m3u8_with_client(
+        self,
+        http: BrowserAsyncClient,
+        item: dict,
+    ) -> Tuple[str, str, str]:
         video_id = item["video_id"]
         site_domain = item.get("domain", "heovl.im")
         player_host = item.get("player_host", "wogplayer.top")
@@ -237,6 +239,17 @@ if (Hls.isSupported()) {{
             return s_resp.text, sub_url, f"https://{player_host}/"
         return master_text, master_url, f"https://{player_host}/"
 
+    async def _resolve_heovl_m3u8(self, item: dict) -> Tuple[str, str, str, bool]:
+        assert self._http is not None
+        try:
+            m3_text, base_u, ref = await self._fetch_heovl_m3u8_with_client(self._http, item)
+            return m3_text, base_u, ref, False
+        except Exception:
+            if self._proxy_http is not None:
+                m3_text, base_u, ref = await self._fetch_heovl_m3u8_with_client(self._proxy_http, item)
+                return m3_text, base_u, ref, True
+            raise
+
     async def _resolve_hls_m3u8(self, item: dict) -> Tuple[str, str, str]:
         assert self._http is not None
         master_url = item["m3u8_url"]
@@ -259,10 +272,11 @@ if (Hls.isSupported()) {{
         if not item:
             return web.Response(status=404, text="Not found")
         try:
+            allow_proxy_fallback = False
             if item["source"] == "qmhsex":
                 m3_text, base_u, ref = await self._resolve_qmhsex_m3u8(item)
             elif item["source"] == "heovl":
-                m3_text, base_u, ref = await self._resolve_heovl_m3u8(item)
+                m3_text, base_u, ref, allow_proxy_fallback = await self._resolve_heovl_m3u8(item)
             elif item["source"] == "hls":
                 m3_text, base_u, ref = await self._resolve_hls_m3u8(item)
             else:
@@ -271,7 +285,7 @@ if (Hls.isSupported()) {{
                 m3_text,
                 base_u,
                 ref,
-                allow_proxy_fallback=(item["source"] == "heovl"),
+                allow_proxy_fallback=allow_proxy_fallback,
             )
             return web.Response(
                 text=rewritten,

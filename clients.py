@@ -1090,22 +1090,32 @@ class HeovlClient:
                 }
                 try:
                     play_ref = f"https://{player_host}/videos/{vid_id}/play?event_id=player-wrapper"
-                    cfg_resp = await client.post(
-                        f"https://{player_host}/videos/{vid_id}/config",
-                        params={"d": site_domain},
-                        json={},
-                        headers={"Referer": play_ref, "Content-Type": "application/json"},
-                    )
-                    if cfg_resp.status_code == 200:
-                        cfg = cfg_resp.json()
-                        tracks = cfg.get("tracks") or []
-                        vtt_url = tracks[0].get("file", "") if tracks else ""
-                        if vtt_url:
-                            vtt_resp = await client.get(vtt_url, headers={"Referer": f"https://{player_host}/"})
-                            if vtt_resp.status_code == 200:
-                                times = re.findall(r"-->\s*([\d:.]+)", vtt_resp.text)
-                                if times:
-                                    dur = _format_duration(times[-1])
+                    async with make_http_client(timeout=self.timeout, use_proxy=False) as direct_client:
+                        cfg_resp = await direct_client.post(
+                            f"https://{player_host}/videos/{vid_id}/config",
+                            params={"d": site_domain},
+                            json={},
+                            headers={"Referer": play_ref, "Content-Type": "application/json"},
+                        )
+                        if cfg_resp.status_code != 200:
+                            cfg_resp = await client.post(
+                                f"https://{player_host}/videos/{vid_id}/config",
+                                params={"d": site_domain},
+                                json={},
+                                headers={"Referer": play_ref, "Content-Type": "application/json"},
+                            )
+                        if cfg_resp.status_code == 200:
+                            cfg = cfg_resp.json()
+                            tracks = cfg.get("tracks") or []
+                            vtt_url = tracks[0].get("file", "") if tracks else ""
+                            if vtt_url:
+                                vtt_resp = await direct_client.get(
+                                    vtt_url, headers={"Referer": f"https://{player_host}/"}
+                                )
+                                if vtt_resp.status_code == 200:
+                                    times = re.findall(r"-->\s*([\d:.]+)", vtt_resp.text)
+                                    if times:
+                                        dur = _format_duration(times[-1])
                 except Exception:
                     pass
 
