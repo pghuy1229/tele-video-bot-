@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: tele-video-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_CHAT_ID
+        sync: false
+      - key: POLL_INTERVAL_SECONDS
+        value: "300"
+      - key: DOMAIN_CHECK_INTERVAL_SECONDS
+        value: "900"
+      - key: MAX_ITEMS_PER_FETCH
+        value: "0"
+      - key: REQUEST_TIMEOUT
+        value: "20"

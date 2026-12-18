@@ -1,0 +1,6 @@
+.env
+state.json
+domains.json
+__pycache__/
+*.pyc
+*.tmp
