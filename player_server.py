@@ -9,10 +9,9 @@ import zlib
 from typing import Dict, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
-import httpx
 from aiohttp import web
 
-from clients import DEFAULT_HEADERS, decode_qmhsex_data_png
+from clients import BrowserAsyncClient, DEFAULT_HEADERS, decode_qmhsex_data_png, make_http_client
 
 logger = logging.getLogger("tele_video_bot.player")
 
@@ -80,7 +79,7 @@ class LocalPlayerServer:
         self.public_base_url = public_base_url.rstrip("/")
         self._items: Dict[str, dict] = {}
         self._runner: Optional[web.AppRunner] = None
-        self._http: Optional[httpx.AsyncClient] = None
+        self._http: Optional[BrowserAsyncClient] = None
 
     @property
     def is_public(self) -> bool:
@@ -112,7 +111,7 @@ class LocalPlayerServer:
     async def start(self) -> None:
         if self._runner is not None:
             return
-        self._http = httpx.AsyncClient(headers=DEFAULT_HEADERS, timeout=20.0, follow_redirects=True)
+        self._http = make_http_client(timeout=20.0)
         app = web.Application()
         app.router.add_get("/", self._handle_health)
         app.router.add_get("/health", self._handle_health)

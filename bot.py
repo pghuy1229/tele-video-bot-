@@ -33,6 +33,7 @@ from clients import (
     QmhsexClient,
     Viet69Client,
     download_thumbnail,
+    make_http_client,
 )
 from config import Settings, load_settings
 from domain_watcher import DomainWatcher
@@ -359,11 +360,7 @@ async def send_video_items(
     settings: Settings = context.bot_data["settings"]
     store: StateStore = context.bot_data["store"]
 
-    async with httpx.AsyncClient(
-        headers=DEFAULT_HEADERS,
-        timeout=settings.request_timeout,
-        follow_redirects=True,
-    ) as img_client:
+    async with make_http_client(timeout=settings.request_timeout) as img_client:
         sem = asyncio.Semaphore(6)
 
         async def grab(it: VideoItem):
