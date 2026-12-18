@@ -14,6 +14,7 @@ import httpx
 from clients import DEFAULT_HEADERS, make_http_client
 
 logger = logging.getLogger("tele_video_bot.domains")
+PROXY_SOURCES = {"heovl", "qmhsex"}
 
 
 @dataclass(frozen=True)
@@ -162,7 +163,7 @@ class DomainWatcher:
             host = urlparse(origin).netloc.lower()
             if any(pref in host for pref in sig.prefixes):
                 return origin.rstrip("/")
-        return ""
+        return candidates[0].rstrip("/") if candidates else ""
 
     async def _probe_url(
         self,
@@ -206,7 +207,10 @@ class DomainWatcher:
         sig = SITE_SIGNATURES[source_key]
         old_url = client.base_url
 
-        async with make_http_client(timeout=self.timeout) as http:
+        async with make_http_client(
+            timeout=self.timeout,
+            use_proxy=(source_key in PROXY_SOURCES),
+        ) as http:
             # 1. Check current active domain (handles direct 301/302 or canonical shift too)
             live_origin = await self._probe_url(http, old_url, sig)
             if live_origin:

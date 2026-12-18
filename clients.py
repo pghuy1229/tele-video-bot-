@@ -39,16 +39,19 @@ class BrowserAsyncClient:
         timeout: float = 20.0,
         headers: Optional[dict] = None,
         follow_redirects: bool = True,
+        use_proxy: bool = False,
     ) -> None:
         self.timeout = timeout
         self.headers = dict(headers or DEFAULT_HEADERS)
         self.follow_redirects = follow_redirects
-        proxy = (
-            os.getenv("PROXY_URL")
-            or os.getenv("HTTPS_PROXY")
-            or os.getenv("HTTP_PROXY")
-            or ""
-        ).strip() or None
+        proxy = None
+        if use_proxy:
+            proxy = (
+                os.getenv("PROXY_URL")
+                or os.getenv("HTTPS_PROXY")
+                or os.getenv("HTTP_PROXY")
+                or ""
+            ).strip() or None
         if CurlAsyncSession is not None:
             self._curl = CurlAsyncSession(
                 impersonate="chrome",
@@ -107,8 +110,14 @@ def make_http_client(
     timeout: float = 20.0,
     headers: Optional[dict] = None,
     follow_redirects: bool = True,
+    use_proxy: bool = False,
 ) -> BrowserAsyncClient:
-    return BrowserAsyncClient(timeout=timeout, headers=headers, follow_redirects=follow_redirects)
+    return BrowserAsyncClient(
+        timeout=timeout,
+        headers=headers,
+        follow_redirects=follow_redirects,
+        use_proxy=use_proxy,
+    )
 
 _BLOCKED_PATTERNS = (
     r"\bcap\s*[123]\b",
@@ -311,7 +320,7 @@ class Viet69Client:
             return items
 
     async def fetch_tags(self, limit: int = 24) -> List[Tuple[str, str]]:
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             resp = await client.get(f"{self.base_url}/")
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
@@ -333,7 +342,7 @@ class Viet69Client:
             return items
 
     async def fetch_from_listing(self, listing_url: str, limit: Optional[int] = None) -> List[VideoItem]:
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             resp = await client.get(listing_url)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
@@ -605,7 +614,7 @@ class QmhsexClient:
         return await self.fetch_from_listing(_build_query_page_url(cat_url, page), limit=limit)
 
     async def fetch_categories(self, limit: int = 80) -> List[Tuple[str, str]]:
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             resp = await client.get(f"{self.base_url}/the-loai")
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
@@ -637,12 +646,12 @@ class QmhsexClient:
         return [(f"#{label.lstrip('#')}", url) for label, url in cats]
 
     async def fetch_from_listing(self, listing_url: str, limit: Optional[int] = None) -> List[VideoItem]:
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             candidates = await self._parse_listing_page(client, listing_url, limit)
             return await self._hydrate_candidates(client, candidates)
 
     async def _fetch_rss_items(self, limit: Optional[int] = None) -> List[VideoItem]:
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             candidates = await self._fetch_from_rss(client, limit)
             return await self._hydrate_candidates(client, candidates)
 
@@ -651,7 +660,7 @@ class QmhsexClient:
         client: httpx.AsyncClient,
         candidates: List[Tuple[str, str, str, str, str]],
     ) -> List[VideoItem]:
-        sem = asyncio.Semaphore(10)
+        sem = asyncio.Semaphore(18)
 
         async def resolve_one(entry: Tuple[str, str, str, str, str]) -> VideoItem:
             item_id, title, page_url, thumb_url, published_at = entry
@@ -677,7 +686,7 @@ class QmhsexClient:
     async def resolve_single_link(self, page_url: str) -> Optional[VideoItem]:
         if not is_allowed_text(page_url):
             return None
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             embed_url, m3u8_url, og_thumb, page_title, dur = await self._resolve_watch_api(client, page_url)
             if (not page_title and not embed_url and not m3u8_url) or not is_allowed_text(page_title, page_url):
                 return None
@@ -857,7 +866,7 @@ class HeovlClient:
     async def fetch_top(self, period: str = "1h", page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
         safe_period = period if period in ("1h", "day", "week") else "1h"
         per_page = limit if (limit and limit > 0) else 10
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             resp = await client.get(
                 f"{self.base_url}/ajax/top/{safe_period}",
                 params={"page": max(1, page), "limit": per_page},
@@ -912,7 +921,7 @@ class HeovlClient:
         return await self.fetch_from_listing(_build_query_page_url(cat_url, page), limit=limit)
 
     async def fetch_categories(self, limit: int = 80) -> List[Tuple[str, str]]:
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             resp = await client.get(f"{self.base_url}/trang/the-loai")
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
@@ -935,7 +944,7 @@ class HeovlClient:
             return items
 
     async def fetch_tags(self, limit: int = 24) -> List[Tuple[str, str]]:
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             resp = await client.get(f"{self.base_url}/")
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
@@ -957,7 +966,7 @@ class HeovlClient:
             return items
 
     async def fetch_from_listing(self, listing_url: str, limit: Optional[int] = None) -> List[VideoItem]:
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             resp = await client.get(listing_url)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
@@ -1018,7 +1027,7 @@ class HeovlClient:
     async def resolve_single_link(self, page_url: str) -> Optional[VideoItem]:
         if not is_allowed_text(page_url):
             return None
-        async with make_http_client(timeout=self.timeout) as client:
+        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
             api_url, og_thumb, page_title, dur, payload = await self._resolve_detail(client, page_url)
             if (not page_title and not api_url) or not is_allowed_text(page_title, page_url):
                 return None

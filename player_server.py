@@ -80,6 +80,7 @@ class LocalPlayerServer:
         self._items: Dict[str, dict] = {}
         self._runner: Optional[web.AppRunner] = None
         self._http: Optional[BrowserAsyncClient] = None
+        self._proxy_http: Optional[BrowserAsyncClient] = None
 
     @property
     def is_public(self) -> bool:
@@ -111,7 +112,8 @@ class LocalPlayerServer:
     async def start(self) -> None:
         if self._runner is not None:
             return
-        self._http = make_http_client(timeout=20.0)
+        self._http = make_http_client(timeout=20.0, use_proxy=False)
+        self._proxy_http = make_http_client(timeout=20.0, use_proxy=True)
         app = web.Application()
         app.router.add_get("/", self._handle_health)
         app.router.add_get("/health", self._handle_health)
@@ -139,6 +141,9 @@ class LocalPlayerServer:
         if self._http is not None:
             await self._http.aclose()
             self._http = None
+        if self._proxy_http is not None:
+            await self._proxy_http.aclose()
+            self._proxy_http = None
 
     async def _handle_health(self, _request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
@@ -184,27 +189,29 @@ if (Hls.isSupported()) {{
         return web.Response(text=page, content_type="text/html")
 
     async def _resolve_qmhsex_m3u8(self, item: dict) -> Tuple[str, str, str]:
-        assert self._http is not None
+        http = self._proxy_http or self._http
+        assert http is not None
         embed_url = item["embed_url"]
-        resp = await self._http.get(embed_url)
+        resp = await http.get(embed_url)
         resp.raise_for_status()
         m = re.search(r'(/api/media/data\.png\?t=[^"\'\s\\]+)', resp.text)
         if not m:
             raise RuntimeError("Missing QMHSEX stream token")
         origin = f"{urlparse(embed_url).scheme}://{urlparse(embed_url).netloc}"
         data_url = origin + m.group(1)
-        d_resp = await self._http.get(data_url, headers={"Referer": embed_url})
+        d_resp = await http.get(data_url, headers={"Referer": embed_url})
         d_resp.raise_for_status()
         m3u8_text = decode_qmhsex_data_png(d_resp.content)
         return m3u8_text, origin + "/", embed_url
 
     async def _resolve_heovl_m3u8(self, item: dict) -> Tuple[str, str, str]:
-        assert self._http is not None
+        http = self._proxy_http or self._http
+        assert http is not None
         video_id = item["video_id"]
         site_domain = item.get("domain", "heovl.im")
         player_host = item.get("player_host", "wogplayer.top")
         play_ref = f"https://{player_host}/videos/{video_id}/play?event_id=player-wrapper"
-        cfg_resp = await self._http.post(
+        cfg_resp = await http.post(
             f"https://{player_host}/videos/{video_id}/config",
             params={"d": site_domain},
             json={},
@@ -218,14 +225,14 @@ if (Hls.isSupported()) {{
         master_url = sources[0].get("file", "")
         if master_url.startswith("//"):
             master_url = "https:" + master_url
-        m_resp = await self._http.get(master_url, headers={"Referer": f"https://{player_host}/"})
+        m_resp = await http.get(master_url, headers={"Referer": f"https://{player_host}/"})
         m_resp.raise_for_status()
         master_text = m_resp.text
 
         variants = [ln.strip() for ln in master_text.splitlines() if ln.strip() and not ln.startswith("#")]
         if "#EXT-X-STREAM-INF" in master_text and variants:
             sub_url = urljoin(master_url, variants[-1])
-            s_resp = await self._http.get(sub_url, headers={"Referer": f"https://{player_host}/"})
+            s_resp = await http.get(sub_url, headers={"Referer": f"https://{player_host}/"})
             s_resp.raise_for_status()
             return s_resp.text, sub_url, f"https://{player_host}/"
         return master_text, master_url, f"https://{player_host}/"
@@ -281,6 +288,8 @@ if (Hls.isSupported()) {{
             referer = _b64d(ref_b64) if ref_b64 else ""
             headers = {"Referer": referer} if referer else {}
             resp = await self._http.get(target_url, headers=headers)
+            if resp.status_code in (403, 429, 502, 503) and self._proxy_http is not None:
+                resp = await self._proxy_http.get(target_url, headers=headers)
             return web.Response(
                 status=resp.status_code,
                 body=resp.content,

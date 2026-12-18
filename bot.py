@@ -159,7 +159,10 @@ def build_main_sites_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton("Viet69", callback_data="site:viet69"),
                 InlineKeyboardButton("QMHSEX", callback_data="site:qmhsex"),
                 InlineKeyboardButton("HeoVL", callback_data="site:heovl"),
-            ]
+            ],
+            [
+                InlineKeyboardButton("🔄 Auto tên miền (3 web)", callback_data="domains:check"),
+            ],
         ]
     )
 
@@ -360,7 +363,8 @@ async def send_video_items(
     settings: Settings = context.bot_data["settings"]
     store: StateStore = context.bot_data["store"]
 
-    async with make_http_client(timeout=settings.request_timeout) as img_client:
+    use_proxy = bool(items and items[0].source in ("qmhsex", "heovl"))
+    async with make_http_client(timeout=settings.request_timeout, use_proxy=use_proxy) as img_client:
         sem = asyncio.Semaphore(6)
 
         async def grab(it: VideoItem):
@@ -964,6 +968,29 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     if kind == "site" and len(parts) >= 2:
         await send_site_menu(context, chat_id, parts[1])
+    elif kind == "domains":
+        watcher: DomainWatcher = context.bot_data["watcher"]
+        msg = await context.bot.send_message(
+            chat_id=chat_id,
+            text="⏳ Đang kiểm tra & tự động cập nhật tên miền cả 3 web (Viet69, QMHSEX, HeoVL)...",
+        )
+        results = await watcher.check_all()
+        lines = ["🌐 <b>Trạng thái & Auto cập nhật tên miền (3 web):</b>", ""]
+        for r in results:
+            if r.status == "updated":
+                lines.append(
+                    f"🔄 <b>{r.display_name}</b>: Đã đổi <code>{r.old_url}</code> ➜ <code>{r.active_url}</code>"
+                )
+            elif r.status == "ok":
+                lines.append(f"✅ <b>{r.display_name}</b>: <code>{r.active_url}</code>")
+            else:
+                lines.append(f"⚠️ <b>{r.display_name}</b>: <code>{r.active_url}</code> (chưa phản hồi)")
+        lines.append("\n<i>Hệ thống vẫn tự kiểm tra nền 24/7 mỗi 15 phút.</i>")
+        await msg.edit_text(
+            "\n".join(lines),
+            parse_mode=ParseMode.HTML,
+            reply_markup=build_main_sites_keyboard(),
+        )
     elif kind == "fetch" and len(parts) >= 4:
         action = parts[1]
         source = parts[2]
@@ -1239,7 +1266,7 @@ def main() -> None:
         app.job_queue.run_repeating(
             poll_domains_job,
             interval=settings.domain_check_interval_seconds,
-            first=60,
+            first=10,
         )
 
     logger.info(
