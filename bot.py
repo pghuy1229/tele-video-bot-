@@ -363,7 +363,7 @@ async def send_video_items(
     settings: Settings = context.bot_data["settings"]
     store: StateStore = context.bot_data["store"]
 
-    use_proxy = bool(items and items[0].source in ("qmhsex", "heovl"))
+    use_proxy = bool(items and items[0].source == "heovl")
     async with make_http_client(timeout=settings.request_timeout, use_proxy=use_proxy) as img_client:
         sem = asyncio.Semaphore(6)
 

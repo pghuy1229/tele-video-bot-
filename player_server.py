@@ -47,8 +47,9 @@ def decode_payload_token(token: str) -> Optional[dict]:
         return None
 
 
-def _rewrite_m3u8(m3u8_text: str, base_url: str, referer: str) -> str:
+def _rewrite_m3u8(m3u8_text: str, base_url: str, referer: str, allow_proxy_fallback: bool = False) -> str:
     ref_b64 = _b64e(referer)
+    px_q = "&px=1" if allow_proxy_fallback else ""
     out_lines = []
     for raw in m3u8_text.splitlines():
         line = raw.strip()
@@ -57,13 +58,13 @@ def _rewrite_m3u8(m3u8_text: str, base_url: str, referer: str) -> str:
         if line.startswith("#"):
             def _repl(m: re.Match[str]) -> str:
                 abs_u = urljoin(base_url, m.group(1))
-                return f'URI="/seg?u={_b64e(abs_u)}&ref={ref_b64}"'
+                return f'URI="/seg?u={_b64e(abs_u)}&ref={ref_b64}{px_q}"'
 
             line = re.sub(r'URI="([^"]+)"', _repl, line)
             out_lines.append(line)
         else:
             abs_u = urljoin(base_url, line)
-            out_lines.append(f"/seg?u={_b64e(abs_u)}&ref={ref_b64}")
+            out_lines.append(f"/seg?u={_b64e(abs_u)}&ref={ref_b64}{px_q}")
     return "\n".join(out_lines) + "\n"
 
 
@@ -189,17 +190,16 @@ if (Hls.isSupported()) {{
         return web.Response(text=page, content_type="text/html")
 
     async def _resolve_qmhsex_m3u8(self, item: dict) -> Tuple[str, str, str]:
-        http = self._proxy_http or self._http
-        assert http is not None
+        assert self._http is not None
         embed_url = item["embed_url"]
-        resp = await http.get(embed_url)
+        resp = await self._http.get(embed_url)
         resp.raise_for_status()
         m = re.search(r'(/api/media/data\.png\?t=[^"\'\s\\]+)', resp.text)
         if not m:
             raise RuntimeError("Missing QMHSEX stream token")
         origin = f"{urlparse(embed_url).scheme}://{urlparse(embed_url).netloc}"
         data_url = origin + m.group(1)
-        d_resp = await http.get(data_url, headers={"Referer": embed_url})
+        d_resp = await self._http.get(data_url, headers={"Referer": embed_url})
         d_resp.raise_for_status()
         m3u8_text = decode_qmhsex_data_png(d_resp.content)
         return m3u8_text, origin + "/", embed_url
@@ -267,7 +267,12 @@ if (Hls.isSupported()) {{
                 m3_text, base_u, ref = await self._resolve_hls_m3u8(item)
             else:
                 return web.Response(status=400, text="Unsupported source")
-            rewritten = _rewrite_m3u8(m3_text, base_u, ref)
+            rewritten = _rewrite_m3u8(
+                m3_text,
+                base_u,
+                ref,
+                allow_proxy_fallback=(item["source"] == "heovl"),
+            )
             return web.Response(
                 text=rewritten,
                 content_type="application/vnd.apple.mpegurl",
@@ -288,7 +293,11 @@ if (Hls.isSupported()) {{
             referer = _b64d(ref_b64) if ref_b64 else ""
             headers = {"Referer": referer} if referer else {}
             resp = await self._http.get(target_url, headers=headers)
-            if resp.status_code in (403, 429, 502, 503) and self._proxy_http is not None:
+            if (
+                request.query.get("px") == "1"
+                and resp.status_code in (403, 429, 502, 503)
+                and self._proxy_http is not None
+            ):
                 resp = await self._proxy_http.get(target_url, headers=headers)
             return web.Response(
                 status=resp.status_code,
