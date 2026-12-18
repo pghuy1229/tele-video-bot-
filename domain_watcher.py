@@ -28,13 +28,41 @@ class SiteSignature:
     markers: Tuple[str, ...]
 
 
+COMMON_TLDS: Tuple[str, ...] = (
+    "com",
+    "net",
+    "org",
+    "io",
+    "me",
+    "vip",
+    "top",
+    "live",
+    "club",
+    "win",
+    "lol",
+    "cc",
+    "tv",
+    "pro",
+    "site",
+    "xyz",
+    "fun",
+    "online",
+    "icu",
+    "lat",
+    "cfd",
+    "sbs",
+    "click",
+    "info",
+    "biz",
+)
+
 SITE_SIGNATURES: Dict[str, SiteSignature] = {
     "viet69": SiteSignature(
         source_key="viet69",
         display_name="Viet69",
         env_var="VIET69_BASE_URL",
         prefixes=("viet69",),
-        candidate_tlds=("limo", "ski", "vip", "top", "live", "club", "win", "lol", "cc", "tv", "net", "pro", "site", "xyz"),
+        candidate_tlds=("limo", "ski") + COMMON_TLDS,
         telegram_channels=(),
         markers=("item-video", "clip-link", "viet69"),
     ),
@@ -43,7 +71,7 @@ SITE_SIGNATURES: Dict[str, SiteSignature] = {
         display_name="QMHSEX",
         env_var="QMHSEX_BASE_URL",
         prefixes=("qmhsex", "qmh"),
-        candidate_tlds=("men", "vip", "top", "live", "club", "win", "lol", "cc", "tv", "net", "pro", "site", "xyz"),
+        candidate_tlds=("men",) + COMMON_TLDS,
         telegram_channels=(),
         markers=("QMHSEX", "/moi-nhat", "/the-loai"),
     ),
@@ -52,7 +80,7 @@ SITE_SIGNATURES: Dict[str, SiteSignature] = {
         display_name="HeoVL",
         env_var="HEOVL_BASE_URL",
         prefixes=("heovl",),
-        candidate_tlds=("im", "vip", "top", "live", "club", "win", "lol", "cc", "tv", "net", "pro", "site", "xyz"),
+        candidate_tlds=("im",) + COMMON_TLDS,
         telegram_channels=(),
         markers=("HeoVL", "/categories/", "/videos/"),
     ),
@@ -243,7 +271,7 @@ class DomainWatcher:
                     if cand != old_url and cand not in candidates:
                         candidates.append(cand)
 
-            sem = asyncio.Semaphore(6)
+            sem = asyncio.Semaphore(12)
 
             async def test_cand(u: str) -> Optional[str]:
                 async with sem:
