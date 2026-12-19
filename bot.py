@@ -948,7 +948,50 @@ async def cmd_heovl(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def track_user_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_chat:
         store: StateStore = context.bot_data["store"]
-        store.register_user(update.effective_chat.id)
+        user = update.effective_user
+        chat = update.effective_chat
+        name = (user.full_name if user else "") or (chat.full_name if hasattr(chat, "full_name") else "") or (chat.title or "")
+        username = (user.username if user else "") or (chat.username or "")
+        store.register_user(chat.id, name=name, username=username)
+
+
+async def cmd_users(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_chat or not update.effective_message:
+        return
+    settings: Settings = context.bot_data["settings"]
+    store: StateStore = context.bot_data["store"]
+    chat_id = update.effective_chat.id
+    user_id = update.effective_user.id if update.effective_user else None
+
+    admin_id = settings.admin_chat_id
+    if admin_id is None or (chat_id != admin_id and user_id != admin_id):
+        await update.effective_message.reply_text("⛔ Lệnh này chỉ dành cho admin.")
+        return
+
+    profiles = store.get_user_profiles()
+    if not profiles:
+        await update.effective_message.reply_text("Chưa có người dùng nào được ghi nhận.")
+        return
+
+    header = f"👥 <b>Tổng người dùng bot: {len(profiles)}</b>\n"
+    lines: List[str] = [header]
+    for idx, (cid, prof) in enumerate(profiles, start=1):
+        name = html.escape(str(prof.get("name") or "Không tên"))
+        uname = str(prof.get("username") or "").strip()
+        uname_txt = f" (@{html.escape(uname)})" if uname else ""
+        last_seen = html.escape(str(prof.get("last_seen") or ""))
+        seen_txt = f" · {last_seen}" if last_seen else ""
+        lines.append(f"{idx}. <b>{name}</b>{uname_txt} — <code>{cid}</code>{seen_txt}")
+
+    chunk = ""
+    for line in lines:
+        if len(chunk) + len(line) + 1 > 3800:
+            await update.effective_message.reply_text(chunk, parse_mode=ParseMode.HTML)
+            chunk = line
+        else:
+            chunk = f"{chunk}\n{line}" if chunk else line
+    if chunk:
+        await update.effective_message.reply_text(chunk, parse_mode=ParseMode.HTML)
 
 
 async def cmd_post(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1360,6 +1403,7 @@ def main() -> None:
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("stop", cmd_stop))
     app.add_handler(CommandHandler("post", cmd_post))
+    app.add_handler(CommandHandler("users", cmd_users))
     app.add_handler(CommandHandler("latest", cmd_latest))
     app.add_handler(CommandHandler("page", cmd_page))
     app.add_handler(CommandHandler("search", cmd_search))
