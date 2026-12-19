@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import re
 import sys
 import uuid
 import webbrowser
@@ -17,13 +18,14 @@ if _APP_DIR not in sys.path:
 import httpx
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.constants import ParseMode
-from telegram.error import RetryAfter
+from telegram.error import Forbidden, RetryAfter, TelegramError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
@@ -907,6 +909,80 @@ async def cmd_heovl(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await cmd_source_menu("heovl", update, context)
 
 
+async def track_user_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.effective_chat:
+        store: StateStore = context.bot_data["store"]
+        store.register_user(update.effective_chat.id)
+
+
+async def cmd_post(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_chat or not update.effective_message:
+        return
+    settings: Settings = context.bot_data["settings"]
+    store: StateStore = context.bot_data["store"]
+    chat_id = update.effective_chat.id
+    user_id = update.effective_user.id if update.effective_user else None
+
+    admin_id = settings.admin_chat_id
+    if admin_id is None or (chat_id != admin_id and user_id != admin_id):
+        await update.effective_message.reply_text("⛔ Lệnh này chỉ dành cho admin.")
+        return
+
+    raw_text = update.effective_message.text or ""
+    body = re.sub(r"^/post(?:@\S+)?(?:[ \t]+|\r?\n)?", "", raw_text, count=1).strip()
+    reply_msg = update.effective_message.reply_to_message
+
+    if not body and reply_msg is None:
+        await update.effective_message.reply_text(
+            "Dùng: /post <nội dung thông báo>\nHoặc reply một tin nhắn bất kỳ rồi gõ /post"
+        )
+        return
+
+    targets = store.get_all_users()
+    if not targets:
+        await update.effective_message.reply_text("Chưa có người dùng nào trong danh sách.")
+        return
+
+    status_msg = await update.effective_message.reply_text(
+        f"⏳ Đang gửi thông báo tới {len(targets)} người dùng..."
+    )
+
+    sent = 0
+    failed = 0
+    for target_id in targets:
+        try:
+            if body:
+                await _send_with_retry(
+                    lambda tid=target_id, txt=body: context.bot.send_message(
+                        chat_id=tid,
+                        text=txt,
+                        disable_web_page_preview=True,
+                    )
+                )
+            else:
+                await _send_with_retry(
+                    lambda tid=target_id, rm=reply_msg: context.bot.copy_message(
+                        chat_id=tid,
+                        from_chat_id=rm.chat_id,
+                        message_id=rm.message_id,
+                    )
+                )
+            sent += 1
+        except Forbidden:
+            failed += 1
+            store.remove_user(target_id)
+        except (TelegramError, Exception) as exc:
+            failed += 1
+            logger.warning("Broadcast failed for %s: %s", target_id, exc)
+        await asyncio.sleep(0.05)
+
+    await status_msg.edit_text(
+        f"✅ Đã gửi thông báo xong:\n"
+        f"• Thành công: {sent}/{len(targets)}\n"
+        f"• Thất bại / đã chặn bot: {failed}"
+    )
+
+
 async def handle_text_choice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or not update.effective_message:
         return
@@ -1240,8 +1316,10 @@ def main() -> None:
     app.bot_data["watcher"] = watcher
     app.bot_data["player_server"] = player_server
 
+    app.add_handler(TypeHandler(Update, track_user_handler), group=-1)
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("stop", cmd_stop))
+    app.add_handler(CommandHandler("post", cmd_post))
     app.add_handler(CommandHandler("latest", cmd_latest))
     app.add_handler(CommandHandler("page", cmd_page))
     app.add_handler(CommandHandler("search", cmd_search))

@@ -15,6 +15,7 @@ class StateStore:
             "subscriptions": {},
             "seen": {},
             "languages": {},
+            "users": [],
         }
         self._load()
 
@@ -27,9 +28,11 @@ class StateStore:
                 subs = raw.get("subscriptions", {})
                 seen = raw.get("seen", {})
                 langs = raw.get("languages", {})
+                users = raw.get("users", [])
                 self.data["subscriptions"] = subs if isinstance(subs, dict) else {}
                 self.data["seen"] = seen if isinstance(seen, dict) else {}
                 self.data["languages"] = langs if isinstance(langs, dict) else {}
+                self.data["users"] = users if isinstance(users, list) else []
         except Exception:
             pass
 
@@ -38,6 +41,48 @@ class StateStore:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(self.path)
+
+    def register_user(self, chat_id: int) -> None:
+        users: List[int] = self.data.setdefault("users", [])  # type: ignore[assignment]
+        if chat_id not in users:
+            users.append(chat_id)
+            self.save()
+
+    def remove_user(self, chat_id: int) -> None:
+        changed = False
+        users: List[int] = self.data.setdefault("users", [])  # type: ignore[assignment]
+        if chat_id in users:
+            users.remove(chat_id)
+            changed = True
+        subs: Dict[str, List[str]] = self.data["subscriptions"]  # type: ignore[assignment]
+        if subs.pop(str(chat_id), None) is not None:
+            changed = True
+        if changed:
+            self.save()
+
+    def get_all_users(self) -> List[int]:
+        result: List[int] = []
+        seen_ids = set()
+        users: List[int] = self.data.get("users", [])  # type: ignore[assignment]
+        for cid in users:
+            try:
+                val = int(cid)
+                if val not in seen_ids:
+                    seen_ids.add(val)
+                    result.append(val)
+            except (TypeError, ValueError):
+                continue
+        for mapping_key in ("subscriptions", "languages"):
+            mapping: Dict[str, object] = self.data.get(mapping_key, {})  # type: ignore[assignment]
+            for raw_id in mapping.keys():
+                try:
+                    val = int(raw_id)
+                    if val not in seen_ids:
+                        seen_ids.add(val)
+                        result.append(val)
+                except (TypeError, ValueError):
+                    continue
+        return result
 
     def get_language(self, chat_id: int) -> str:
         langs: Dict[str, str] = self.data["languages"]  # type: ignore[assignment]
