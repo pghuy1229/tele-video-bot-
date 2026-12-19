@@ -50,6 +50,11 @@ logging.basicConfig(
 logger = logging.getLogger("tele_video_bot")
 
 SOURCE_ORDER = ["viet69", "qmhsex", "heovl"]
+MAINTENANCE_SOURCES = {"heovl"}
+
+
+def is_source_maintenance(source: str) -> bool:
+    return source in MAINTENANCE_SOURCES
 
 SOURCE_LABELS = {
     "viet69": "Viet69",
@@ -63,6 +68,7 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "welcome_title": "<b>Chọn trang web</b>",
         "welcome_body": "",
         "site_menu": "<b>{name}</b>",
+        "site_maintenance": "🔧 <b>{name}</b> đang bảo trì, tạm thời ngừng lấy video.",
         "choose_source_page": "Chọn trang web (Trang {page})",
         "choose_source_hot": "Xem nhiều (Trang {page})",
         "choose_source_search": "Tìm: <b>{query}</b> (Trang {page})",
@@ -98,6 +104,7 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "welcome_title": "<b>Select site</b>",
         "welcome_body": "",
         "site_menu": "<b>{name}</b>",
+        "site_maintenance": "🔧 <b>{name}</b> is under maintenance and temporarily unavailable.",
         "choose_source_page": "Select site (Page {page})",
         "choose_source_hot": "Popular (Page {page})",
         "choose_source_search": "Search: <b>{query}</b> (Page {page})",
@@ -160,7 +167,10 @@ def build_main_sites_keyboard() -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton("Viet69", callback_data="site:viet69"),
                 InlineKeyboardButton("QMHSEX", callback_data="site:qmhsex"),
-                InlineKeyboardButton("HeoVL", callback_data="site:heovl"),
+                InlineKeyboardButton(
+                    "HeoVL (Bảo trì)" if is_source_maintenance("heovl") else "HeoVL",
+                    callback_data="site:heovl",
+                ),
             ],
             [
                 InlineKeyboardButton("🔄 Auto tên miền (3 web)", callback_data="domains:check"),
@@ -528,6 +538,15 @@ async def execute_fetch(
             client = clients.get(src)
             if client is None:
                 continue
+            if is_source_maintenance(src):
+                if source != "all":
+                    await context.bot.send_message(
+                        chat_id=chat_id,
+                        text=tr(store, chat_id, "site_maintenance", name=client.display_name),
+                        parse_mode=ParseMode.HTML,
+                    )
+                    return
+                continue
 
             status_msg = await context.bot.send_message(
                 chat_id=chat_id,
@@ -619,6 +638,16 @@ async def send_site_menu(context: ContextTypes.DEFAULT_TYPE, chat_id: int, sourc
     clients: Dict[str, object] = context.bot_data["clients"]
     client = clients.get(source)
     if not client:
+        return
+    if is_source_maintenance(source):
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=tr(store, chat_id, "site_maintenance", name=client.display_name),
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(
+                [[InlineKeyboardButton(tr(store, chat_id, "btn_menu"), callback_data="menu:start")]]
+            ),
+        )
         return
     kb = await build_site_submenu_keyboard(context, source)
     await context.bot.send_message(
@@ -836,8 +865,15 @@ async def cmd_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
-    status = await update.effective_message.reply_text(tr(store, chat_id, "resolving_link"))
     client = clients[source]
+    if is_source_maintenance(source):
+        await update.effective_message.reply_text(
+            tr(store, chat_id, "site_maintenance", name=client.display_name),
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    status = await update.effective_message.reply_text(tr(store, chat_id, "resolving_link"))
     item = await client.resolve_single_link(url)
     if not item:
         await status.edit_text(tr(store, chat_id, "link_failed"))
@@ -1050,8 +1086,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             chat_id=chat_id,
             text="⏳ Đang kiểm tra & tự động cập nhật tên miền cả 3 web (Viet69, QMHSEX, HeoVL)...",
         )
-        results = await watcher.check_all()
-        lines = ["🌐 <b>Trạng thái & Auto cập nhật tên miền (3 web):</b>", ""]
+        results = await watcher.check_all(skip_sources=MAINTENANCE_SOURCES)
+        lines = ["🌐 <b>Trạng thái & Auto cập nhật tên miền:</b>", ""]
         for r in results:
             if r.status == "updated":
                 lines.append(
@@ -1061,6 +1097,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 lines.append(f"✅ <b>{r.display_name}</b>: <code>{r.active_url}</code>")
             else:
                 lines.append(f"⚠️ <b>{r.display_name}</b>: <code>{r.active_url}</code> (chưa phản hồi)")
+        for m_src in MAINTENANCE_SOURCES:
+            lines.append(f"🔧 <b>{SOURCE_LABELS.get(m_src, m_src)}</b>: Đang bảo trì (tạm bỏ qua)")
         lines.append("\n<i>Hệ thống vẫn tự kiểm tra nền 24/7 mỗi 15 phút.</i>")
         await msg.edit_text(
             "\n".join(lines),
@@ -1185,6 +1223,8 @@ async def poll_latest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     clients: Dict[str, object] = context.bot_data["clients"]
 
     for source, client in clients.items():
+        if is_source_maintenance(source):
+            continue
         subscribers = store.get_subscribers_for(source)
         if not subscribers:
             continue
@@ -1225,7 +1265,7 @@ async def poll_latest_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 async def poll_domains_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     settings: Settings = context.bot_data["settings"]
     watcher: DomainWatcher = context.bot_data["watcher"]
-    results = await watcher.check_all()
+    results = await watcher.check_all(skip_sources=MAINTENANCE_SOURCES)
 
     alerts: List[str] = []
     for r in results:

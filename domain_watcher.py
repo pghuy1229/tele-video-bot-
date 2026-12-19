@@ -271,8 +271,9 @@ class DomainWatcher:
             detail="unreachable",
         )
 
-    async def check_all(self) -> List[DomainCheckResult]:
-        return await asyncio.gather(*(self.check_one(k) for k in self.clients.keys()))
+    async def check_all(self, skip_sources: Optional[set[str]] = None) -> List[DomainCheckResult]:
+        keys = [k for k in self.clients.keys() if not skip_sources or k not in skip_sources]
+        return await asyncio.gather(*(self.check_one(k) for k in keys))
 
     def should_alert_down(self, source_key: str) -> bool:
         if source_key in self._down_alerted:
