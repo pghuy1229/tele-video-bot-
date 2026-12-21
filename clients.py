@@ -245,20 +245,26 @@ async def download_thumbnail(
 ) -> Optional[Tuple[bytes, str]]:
     if not thumb_url or thumb_url.startswith("data:"):
         return None
-    try:
-        resp = await client.get(
-            thumb_url,
-            headers={"Referer": referer, "Accept": "image/*,*/*;q=0.8"},
-            follow_redirects=True,
-        )
-        if resp.status_code != 200 or not resp.content:
+    for attempt in range(2):
+        try:
+            resp = await client.get(
+                thumb_url,
+                headers={"Referer": referer, "Accept": "image/*,*/*;q=0.8"},
+                follow_redirects=True,
+            )
+            if resp.status_code != 200 or not resp.content:
+                if attempt == 0:
+                    continue
+                return None
+            ct = resp.headers.get("Content-Type", "")
+            converted = _convert_image_for_telegram(resp.content, ct)
+            ext = "png" if "png" in ct.lower() else "jpg"
+            return converted, f"thumb.{ext}"
+        except Exception:
+            if attempt == 0:
+                continue
             return None
-        ct = resp.headers.get("Content-Type", "")
-        converted = _convert_image_for_telegram(resp.content, ct)
-        ext = "png" if "png" in ct.lower() else "jpg"
-        return converted, f"thumb.{ext}"
-    except Exception:
-        return None
+    return None
 
 
 def _build_wp_page_url(base_path_url: str, page: int, query_params: Optional[dict] = None) -> str:
@@ -398,7 +404,7 @@ class Viet69Client:
                 if limit and limit > 0 and len(candidates) >= limit:
                     break
 
-            sem = asyncio.Semaphore(12)
+            sem = asyncio.Semaphore(20)
 
             async def resolve_one(entry: Tuple[str, str, str, str, str]) -> VideoItem:
                 item_id, title, page_url, thumb_url, dur = entry
@@ -697,7 +703,7 @@ class QmhsexClient:
         client: httpx.AsyncClient,
         candidates: List[Tuple[str, str, str, str, str]],
     ) -> List[VideoItem]:
-        sem = asyncio.Semaphore(18)
+        sem = asyncio.Semaphore(24)
 
         async def resolve_one(entry: Tuple[str, str, str, str, str]) -> VideoItem:
             item_id, title, page_url, thumb_url, published_at = entry
@@ -930,7 +936,7 @@ class HeovlClient:
                 if limit and limit > 0 and len(candidates) >= limit:
                     break
 
-            sem = asyncio.Semaphore(12)
+            sem = asyncio.Semaphore(20)
 
             async def resolve_one(entry: Tuple[str, str, str, str]) -> VideoItem:
                 item_id, title, page_url, thumb_url = entry
@@ -1043,7 +1049,7 @@ class HeovlClient:
                 if limit and limit > 0 and len(candidates) >= limit:
                     break
 
-            sem = asyncio.Semaphore(12)
+            sem = asyncio.Semaphore(20)
 
             async def resolve_one(entry: Tuple[str, str, str, str]) -> VideoItem:
                 item_id, title, page_url, thumb_url = entry

@@ -406,9 +406,9 @@ async def send_video_items(
     is_heovl = bool(items and items[0].source == "heovl")
     relay_url = os.getenv("HEOVL_RELAY_URL", "").strip() if is_heovl else ""
     use_proxy = bool(is_heovl and not relay_url)
-    img_timeout = min(8.0, float(settings.request_timeout))
+    img_timeout = min(12.0, float(settings.request_timeout))
     async with make_http_client(timeout=img_timeout, use_proxy=use_proxy, relay_url=relay_url) as img_client:
-        sem = asyncio.Semaphore(12)
+        sem = asyncio.Semaphore(16)
 
         async def grab(it: VideoItem):
             if cancel_event and cancel_event.is_set():
