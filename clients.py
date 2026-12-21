@@ -566,7 +566,12 @@ class Viet69Client:
                     client, "https://emb.cd-vs.com/embed/" + decoded_uuid, decoded_uuid
                 )
                 if direct:
-                    return direct, title, thumb_url, dur or stream_dur, None
+                    payload = (
+                        {"source": "hls", "m3u8_url": direct, "referer": "https://emb.cd-vs.com/", "title": title}
+                        if ".m3u8" in direct
+                        else None
+                    )
+                    return direct, title, thumb_url, dur or stream_dur, payload
 
             endpoint = "/get.xvideo.php" if str(vtype) == "10" else "/get.video.php"
             api_resp = await client.post(
@@ -587,7 +592,13 @@ class Viet69Client:
                 if "emb.cd-vs.com" in embed_src or "/embed/" in embed_src:
                     direct, stream_dur = await self._resolve_emb_cd_vs(client, embed_src, decoded_uuid)
                     if direct:
-                        return direct, title, thumb_url, dur or stream_dur, None
+                        emb_origin = f"{urlparse(embed_src).scheme or 'https'}://{urlparse(embed_src).netloc or 'emb.cd-vs.com'}/"
+                        payload = (
+                            {"source": "hls", "m3u8_url": direct, "referer": emb_origin, "title": title}
+                            if ".m3u8" in direct
+                            else None
+                        )
+                        return direct, title, thumb_url, dur or stream_dur, payload
                 return embed_src, title, thumb_url, dur, None
 
             media_match = re.search(
