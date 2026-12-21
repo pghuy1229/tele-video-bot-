@@ -40,12 +40,14 @@ class BrowserAsyncClient:
         headers: Optional[dict] = None,
         follow_redirects: bool = True,
         use_proxy: bool = False,
+        relay_url: str = "",
     ) -> None:
         self.timeout = timeout
         self.headers = dict(headers or DEFAULT_HEADERS)
         self.follow_redirects = follow_redirects
+        self.relay_url = relay_url.strip()
         proxy = None
-        if use_proxy:
+        if use_proxy and not self.relay_url:
             proxy = (
                 os.getenv("PROXY_URL")
                 or os.getenv("HTTPS_PROXY")
@@ -90,6 +92,14 @@ class BrowserAsyncClient:
             await self._httpx.aclose()
 
     async def get(self, url: str, **kwargs):
+        if self.relay_url:
+            params = kwargs.pop("params", None)
+            target = url
+            if params:
+                sep = "&" if "?" in target else "?"
+                target = f"{target}{sep}{urlencode(params)}"
+            kwargs["params"] = {"url": target}
+            url = self.relay_url
         if self._curl is not None:
             if "follow_redirects" in kwargs:
                 kwargs["allow_redirects"] = kwargs.pop("follow_redirects")
@@ -111,12 +121,14 @@ def make_http_client(
     headers: Optional[dict] = None,
     follow_redirects: bool = True,
     use_proxy: bool = False,
+    relay_url: str = "",
 ) -> BrowserAsyncClient:
     return BrowserAsyncClient(
         timeout=timeout,
         headers=headers,
         follow_redirects=follow_redirects,
         use_proxy=use_proxy,
+        relay_url=relay_url,
     )
 
 _BLOCKED_PATTERNS = (
@@ -278,6 +290,10 @@ class Viet69Client:
     def __init__(self, base_url: str, timeout: float = 20.0) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+
+    def _make_client(self) -> BrowserAsyncClient:
+        relay = os.getenv("HEOVL_RELAY_URL", "").strip()
+        return make_http_client(timeout=self.timeout, use_proxy=(not relay), relay_url=relay)
 
     async def fetch_latest(self, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
         url = _build_wp_page_url(f"{self.base_url}/", page)
@@ -593,6 +609,10 @@ class QmhsexClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
+    def _make_client(self) -> BrowserAsyncClient:
+        relay = os.getenv("HEOVL_RELAY_URL", "").strip()
+        return make_http_client(timeout=self.timeout, use_proxy=(not relay), relay_url=relay)
+
     async def fetch_latest(self, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
         url = _build_query_page_url(f"{self.base_url}/moi-nhat", page)
         items = await self.fetch_from_listing(url, limit=limit)
@@ -855,6 +875,10 @@ class HeovlClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
+    def _make_client(self) -> BrowserAsyncClient:
+        relay = os.getenv("HEOVL_RELAY_URL", "").strip()
+        return make_http_client(timeout=self.timeout, use_proxy=(not relay), relay_url=relay)
+
     async def fetch_latest(self, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
         if page <= 1:
             return await self.fetch_from_listing(f"{self.base_url}/", limit=limit)
@@ -866,7 +890,7 @@ class HeovlClient:
     async def fetch_top(self, period: str = "1h", page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
         safe_period = period if period in ("1h", "day", "week") else "1h"
         per_page = limit if (limit and limit > 0) else 10
-        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
+        async with self._make_client() as client:
             resp = await client.get(
                 f"{self.base_url}/ajax/top/{safe_period}",
                 params={"page": max(1, page), "limit": per_page},
@@ -921,7 +945,7 @@ class HeovlClient:
         return await self.fetch_from_listing(_build_query_page_url(cat_url, page), limit=limit)
 
     async def fetch_categories(self, limit: int = 80) -> List[Tuple[str, str]]:
-        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
+        async with self._make_client() as client:
             resp = await client.get(f"{self.base_url}/trang/the-loai")
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
@@ -944,7 +968,7 @@ class HeovlClient:
             return items
 
     async def fetch_tags(self, limit: int = 24) -> List[Tuple[str, str]]:
-        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
+        async with self._make_client() as client:
             resp = await client.get(f"{self.base_url}/")
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
@@ -966,7 +990,7 @@ class HeovlClient:
             return items
 
     async def fetch_from_listing(self, listing_url: str, limit: Optional[int] = None) -> List[VideoItem]:
-        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
+        async with self._make_client() as client:
             resp = await client.get(listing_url)
             resp.raise_for_status()
             soup = BeautifulSoup(resp.text, "lxml")
@@ -1027,7 +1051,7 @@ class HeovlClient:
     async def resolve_single_link(self, page_url: str) -> Optional[VideoItem]:
         if not is_allowed_text(page_url):
             return None
-        async with make_http_client(timeout=self.timeout, use_proxy=True) as client:
+        async with self._make_client() as client:
             api_url, og_thumb, page_title, dur, payload = await self._resolve_detail(client, page_url)
             if (not page_title and not api_url) or not is_allowed_text(page_title, page_url):
                 return None

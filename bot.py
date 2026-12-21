@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import os
 import re
 import sys
 import uuid
@@ -50,7 +51,7 @@ logging.basicConfig(
 logger = logging.getLogger("tele_video_bot")
 
 SOURCE_ORDER = ["viet69", "qmhsex", "heovl"]
-MAINTENANCE_SOURCES = {"heovl"}
+MAINTENANCE_SOURCES: set[str] = set()
 
 
 def is_source_maintenance(source: str) -> bool:
@@ -375,8 +376,10 @@ async def send_video_items(
     settings: Settings = context.bot_data["settings"]
     store: StateStore = context.bot_data["store"]
 
-    use_proxy = bool(items and items[0].source == "heovl")
-    async with make_http_client(timeout=settings.request_timeout, use_proxy=use_proxy) as img_client:
+    is_heovl = bool(items and items[0].source == "heovl")
+    relay_url = os.getenv("HEOVL_RELAY_URL", "").strip() if is_heovl else ""
+    use_proxy = bool(is_heovl and not relay_url)
+    async with make_http_client(timeout=settings.request_timeout, use_proxy=use_proxy, relay_url=relay_url) as img_client:
         sem = asyncio.Semaphore(6)
 
         async def grab(it: VideoItem):

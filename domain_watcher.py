@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -177,7 +178,11 @@ class DomainWatcher:
                 return None
             if not self._matches_signature(resp.text, sig):
                 return None
-            canonical = self._extract_canonical_origin(resp.text, str(resp.url), sig)
+            canonical = self._extract_canonical_origin(
+                resp.text,
+                url if getattr(http, "relay_url", "") else str(resp.url),
+                sig,
+            )
             return canonical or url.rstrip("/")
         except Exception:
             return None
@@ -207,9 +212,11 @@ class DomainWatcher:
         sig = SITE_SIGNATURES[source_key]
         old_url = client.base_url
 
+        heovl_relay = os.getenv("HEOVL_RELAY_URL", "").strip() if source_key == "heovl" else ""
         async with make_http_client(
             timeout=self.timeout,
-            use_proxy=(source_key in PROXY_SOURCES),
+            use_proxy=(source_key in PROXY_SOURCES and not heovl_relay),
+            relay_url=heovl_relay,
         ) as http:
             # 1. Check current active domain (handles direct 301/302 or canonical shift too)
             live_origin = await self._probe_url(http, old_url, sig)
