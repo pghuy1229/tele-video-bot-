@@ -1334,6 +1334,18 @@ async def poll_domains_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             logger.warning("Failed sending domain alert to admin: %s", exc)
 
 
+async def keep_alive_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    settings: Settings = context.bot_data["settings"]
+    if not settings.public_base_url:
+        return
+    url = f"{settings.public_base_url.rstrip('/')}/health"
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await client.get(url)
+    except Exception:
+        pass
+
+
 async def post_init(application: Application) -> None:
     player_server: LocalPlayerServer = application.bot_data["player_server"]
     await player_server.start()
@@ -1430,6 +1442,12 @@ def main() -> None:
             interval=settings.domain_check_interval_seconds,
             first=10,
         )
+        if settings.public_base_url:
+            app.job_queue.run_repeating(
+                keep_alive_job,
+                interval=240,
+                first=240,
+            )
 
     logger.info(
         "Bot started (poll=%ss, domain_check=%ss, max_items=%s, admin=%s)",
