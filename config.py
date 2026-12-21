@@ -29,6 +29,9 @@ class Settings:
     qmhsex_base_url: str
     heovl_base_url: str
     cap3_base_url: str
+    xemphimsexvn_base_url: str
+    sextop1_base_url: str
+    lauxanh_base_url: str
 
 
 def load_settings() -> Settings:
@@ -69,4 +72,7 @@ def load_settings() -> Settings:
         qmhsex_base_url=os.getenv("QMHSEX_BASE_URL", "https://qmhsex.men").strip().rstrip("/"),
         heovl_base_url=os.getenv("HEOVL_BASE_URL", "https://heovl.im").strip().rstrip("/"),
         cap3_base_url=os.getenv("CAP3_BASE_URL", "https://cap3.center").strip().rstrip("/"),
+        xemphimsexvn_base_url=os.getenv("XEMPHIMSEXVN_BASE_URL", "https://xemphimsexvn.blog").strip().rstrip("/"),
+        sextop1_base_url=os.getenv("SEXTOP1_BASE_URL", "https://sextop1.fail").strip().rstrip("/"),
+        lauxanh_base_url=os.getenv("LAUXANH_BASE_URL", "https://lauxanh.cx").strip().rstrip("/"),
     )

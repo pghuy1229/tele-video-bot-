@@ -1169,3 +1169,323 @@ class HeovlClient:
             return api_url, og_thumb, title, dur, payload
         except Exception:
             return "", "", "", "", None
+
+
+class XemPhimSexVNClient:
+    source_key = "xemphimsexvn"
+    display_name = "XemPhimSexVN"
+
+    def __init__(self, base_url: str, timeout: float = 20.0) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+
+    async def fetch_latest(self, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self.fetch_from_listing(_build_wp_page_url(f"{self.base_url}/phim-sex-viet-nam/", page), limit=limit)
+
+    async def fetch_hot(self, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self.fetch_latest(page=page, limit=limit)
+
+    async def search(self, query: str, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        if not is_allowed_text(query):
+            return []
+        return await self.fetch_from_listing(_build_wp_page_url(f"{self.base_url}/", page, {"s": query}), limit=limit)
+
+    async def fetch_category(self, cat_url: str, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self.fetch_from_listing(_build_wp_page_url(cat_url, page), limit=limit)
+
+    async def fetch_categories(self, limit: int = 40) -> List[Tuple[str, str]]:
+        return [("Phim Sex Việt Nam", f"{self.base_url}/phim-sex-viet-nam/")]
+
+    async def fetch_tags(self, limit: int = 24) -> List[Tuple[str, str]]:
+        return []
+
+    async def fetch_from_listing(self, listing_url: str, limit: Optional[int] = None) -> List[VideoItem]:
+        async with make_http_client(timeout=self.timeout) as client:
+            resp = await client.get(listing_url)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.text, "lxml")
+
+            candidates: List[Tuple[str, str, str, str]] = []
+            seen_urls = set()
+            host = urlparse(self.base_url).netloc
+            for a in soup.select("a[href$='.html']"):
+                href = (a.get("href") or "").strip()
+                page_url = urljoin(self.base_url + "/", href)
+                if host not in page_url or page_url in seen_urls:
+                    continue
+                img = a.find("img")
+                title = (a.get("title") or (img.get("alt") if img else "") or a.get_text(" ", strip=True) or "").strip()
+                if len(title) < 6 or not is_allowed_text(title, page_url):
+                    continue
+                seen_urls.add(page_url)
+                thumb_url = ""
+                if img:
+                    thumb_url = (img.get("data-original") or img.get("data-src") or img.get("src") or "").strip()
+                    if thumb_url:
+                        thumb_url = urljoin(self.base_url + "/", thumb_url)
+                candidates.append((page_url, title, page_url, thumb_url))
+                if limit and limit > 0 and len(candidates) >= limit:
+                    break
+
+            sem = asyncio.Semaphore(16)
+
+            async def resolve_one(entry: Tuple[str, str, str, str]) -> VideoItem:
+                item_id, title, page_url, thumb_url = entry
+                async with sem:
+                    m3u8_url, og_thumb, page_title, dur = await self._resolve_detail(client, page_url)
+                final_title = title or page_title or page_url
+                payload = (
+                    {"source": "hls", "m3u8_url": m3u8_url, "referer": self.base_url + "/", "title": final_title}
+                    if m3u8_url and ".m3u8" in m3u8_url
+                    else None
+                )
+                return VideoItem(
+                    source=self.source_key,
+                    item_id=item_id,
+                    title=final_title,
+                    page_url=page_url,
+                    api_watch_url=m3u8_url or page_url,
+                    thumb_url=thumb_url or og_thumb,
+                    duration=dur,
+                    player_payload=payload,
+                )
+
+            return await asyncio.gather(*(resolve_one(c) for c in candidates))
+
+    async def resolve_single_link(self, page_url: str) -> Optional[VideoItem]:
+        if not is_allowed_text(page_url):
+            return None
+        async with make_http_client(timeout=self.timeout) as client:
+            m3u8_url, og_thumb, page_title, dur = await self._resolve_detail(client, page_url)
+            if not m3u8_url and not page_title:
+                return None
+            final_title = page_title or page_url
+            payload = (
+                {"source": "hls", "m3u8_url": m3u8_url, "referer": self.base_url + "/", "title": final_title}
+                if m3u8_url and ".m3u8" in m3u8_url
+                else None
+            )
+            return VideoItem(
+                source=self.source_key,
+                item_id=page_url,
+                title=final_title,
+                page_url=page_url,
+                api_watch_url=m3u8_url or page_url,
+                thumb_url=og_thumb,
+                duration=dur,
+                player_payload=payload,
+            )
+
+    async def _resolve_detail(self, client: BrowserAsyncClient, page_url: str) -> Tuple[str, str, str, str]:
+        try:
+            resp = await client.get(page_url)
+            if resp.status_code != 200:
+                return "", "", "", ""
+            soup = BeautifulSoup(resp.text, "lxml")
+            og_t = soup.select_one('meta[property="og:title"]')
+            title = str(og_t["content"]).strip() if og_t and og_t.get("content") else ""
+            og_i = soup.select_one('meta[property="og:image"]')
+            thumb = str(og_i["content"]).strip() if og_i and og_i.get("content") else ""
+            vid_el = soup.select_one("#video[data-video-id]")
+            if not vid_el:
+                return "", thumb, title, ""
+            vid_id = (vid_el.get("data-video-id") or "").strip()
+            srv_id = (vid_el.get("data-server-id") or "1").strip()
+            pr = await client.post(
+                f"{self.base_url}/api/player",
+                data={"id": vid_id, "server": srv_id},
+                headers={"Referer": page_url, "X-Requested-With": "XMLHttpRequest"},
+            )
+            m3u8_url = ""
+            if pr.status_code == 200:
+                data = pr.json().get("data") or {}
+                sources = data.get("sources") or []
+                if sources and isinstance(sources, list):
+                    m3u8_url = str(sources[0].get("file") or "").strip()
+            dur = ""
+            if m3u8_url and ".m3u8" in m3u8_url:
+                try:
+                    m_resp = await client.get(m3u8_url, headers={"Referer": self.base_url + "/"})
+                    if m_resp.status_code == 200:
+                        dur = _sum_m3u8_duration(m_resp.text)
+                except Exception:
+                    pass
+            return m3u8_url, thumb, title, dur
+        except Exception:
+            return "", "", "", ""
+
+
+class SexTop1Client:
+    source_key = "sextop1"
+    display_name = "SexTop1"
+
+    def __init__(self, base_url: str, timeout: float = 20.0) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+
+    async def fetch_latest(self, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self._fetch_api("grid", page=page, limit=limit)
+
+    async def fetch_hot(self, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self._fetch_api("trending", page=page, limit=limit)
+
+    async def search(self, query: str, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self.fetch_latest(page=page, limit=limit)
+
+    async def fetch_category(self, cat_url: str, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self.fetch_latest(page=page, limit=limit)
+
+    async def fetch_categories(self, limit: int = 20) -> List[Tuple[str, str]]:
+        return [("Phim Sex Việt", f"{self.base_url}/phim-sex-viet/")]
+
+    async def fetch_tags(self, limit: int = 20) -> List[Tuple[str, str]]:
+        return []
+
+    async def _fetch_api(self, endpoint: str, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        per_page = limit if (limit and limit > 0) else 12
+        async with make_http_client(timeout=self.timeout) as client:
+            resp = await client.get(
+                f"{self.base_url}/wp-json/tiktok/v1/videos/{endpoint}",
+                params={"page": max(1, page), "per_page": per_page},
+            )
+            resp.raise_for_status()
+            rows = resp.json().get("videos") or []
+            candidates = []
+            for row in rows:
+                vid = str(row.get("id") or "")
+                title = (row.get("title") or "").strip()
+                thumb = (row.get("thumbnail") or row.get("thumb_small") or "").strip()
+                if not vid or not is_allowed_text(title):
+                    continue
+                candidates.append((vid, title, thumb))
+                if limit and limit > 0 and len(candidates) >= limit:
+                    break
+
+            sem = asyncio.Semaphore(16)
+
+            async def resolve_one(entry: Tuple[str, str, str]) -> VideoItem:
+                vid, title, thumb = entry
+                page_url = f"{self.base_url}/?p={vid}"
+                video_url = ""
+                dur = ""
+                async with sem:
+                    try:
+                        dr = await client.get(f"{self.base_url}/wp-json/tiktok/v1/videos/{vid}")
+                        if dr.status_code == 200:
+                            vdata = dr.json().get("video") or {}
+                            video_url = (vdata.get("video_url") or "").strip()
+                            if video_url and ".m3u8" in video_url:
+                                mr = await client.get(video_url, headers={"Referer": self.base_url + "/"})
+                                if mr.status_code == 200:
+                                    dur = _sum_m3u8_duration(mr.text)
+                    except Exception:
+                        pass
+                payload = (
+                    {"source": "hls", "m3u8_url": video_url, "referer": self.base_url + "/", "title": title}
+                    if video_url and ".m3u8" in video_url
+                    else None
+                )
+                return VideoItem(
+                    source=self.source_key,
+                    item_id=vid,
+                    title=title,
+                    page_url=page_url,
+                    api_watch_url=video_url or page_url,
+                    thumb_url=thumb,
+                    duration=dur,
+                    player_payload=payload,
+                )
+
+            return await asyncio.gather(*(resolve_one(c) for c in candidates))
+
+    async def resolve_single_link(self, page_url: str) -> Optional[VideoItem]:
+        return None
+
+
+class LauXanhClient:
+    source_key = "lauxanh"
+    display_name = "LauXanh"
+
+    def __init__(self, base_url: str, timeout: float = 20.0) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+
+    async def fetch_latest(self, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self.fetch_from_listing(_build_query_page_url(f"{self.base_url}/video/category/viet-nam", page), limit=limit)
+
+    async def fetch_hot(self, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self.fetch_latest(page=page, limit=limit)
+
+    async def search(self, query: str, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self.fetch_latest(page=page, limit=limit)
+
+    async def fetch_category(self, cat_url: str, page: int = 1, limit: Optional[int] = None) -> List[VideoItem]:
+        return await self.fetch_from_listing(_build_query_page_url(cat_url, page), limit=limit)
+
+    async def fetch_categories(self, limit: int = 20) -> List[Tuple[str, str]]:
+        return [("Việt Nam", f"{self.base_url}/video/category/viet-nam")]
+
+    async def fetch_tags(self, limit: int = 20) -> List[Tuple[str, str]]:
+        return []
+
+    async def fetch_from_listing(self, listing_url: str, limit: Optional[int] = None) -> List[VideoItem]:
+        async with make_http_client(timeout=self.timeout) as client:
+            resp = await client.get(listing_url)
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.text, "lxml")
+
+            candidates: List[Tuple[str, str, str, str]] = []
+            seen_urls = set()
+            for a in soup.select("a[href*='/video/']"):
+                href = (a.get("href") or "").strip()
+                if not href or "/category/" in href or href.rstrip("/").endswith(("/video", "/upload")):
+                    continue
+                page_url = urljoin(self.base_url + "/", href)
+                if page_url in seen_urls:
+                    continue
+                img = a.find("img")
+                title = (a.get("title") or (img.get("alt") if img else "") or a.get_text(" ", strip=True) or "").strip()
+                if len(title) < 4 or not is_allowed_text(title, page_url):
+                    continue
+                seen_urls.add(page_url)
+                thumb_url = ""
+                if img:
+                    thumb_url = (img.get("data-src") or img.get("src") or "").strip()
+                    if thumb_url:
+                        thumb_url = urljoin(self.base_url + "/", thumb_url)
+                candidates.append((page_url, title, page_url, thumb_url))
+                if limit and limit > 0 and len(candidates) >= limit:
+                    break
+
+            sem = asyncio.Semaphore(16)
+
+            async def resolve_one(entry: Tuple[str, str, str, str]) -> VideoItem:
+                item_id, title, page_url, thumb_url = entry
+                embed_url = ""
+                og_thumb = ""
+                async with sem:
+                    try:
+                        dr = await client.get(page_url)
+                        if dr.status_code == 200:
+                            ds = BeautifulSoup(dr.text, "lxml")
+                            ifr = ds.select_one("iframe[src*='/video/embed/']")
+                            if ifr:
+                                embed_url = urljoin(self.base_url + "/", (ifr.get("src") or "").strip())
+                            og_i = ds.select_one('meta[property="og:image"]')
+                            if og_i and og_i.get("content"):
+                                og_thumb = str(og_i["content"]).strip()
+                    except Exception:
+                        pass
+                return VideoItem(
+                    source=self.source_key,
+                    item_id=item_id,
+                    title=title,
+                    page_url=page_url,
+                    api_watch_url=embed_url or page_url,
+                    thumb_url=thumb_url or og_thumb,
+                )
+
+            return await asyncio.gather(*(resolve_one(c) for c in candidates))
+
+    async def resolve_single_link(self, page_url: str) -> Optional[VideoItem]:
+        return None

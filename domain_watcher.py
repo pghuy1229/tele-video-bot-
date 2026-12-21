@@ -66,6 +66,33 @@ SITE_SIGNATURES: Dict[str, SiteSignature] = {
         telegram_channels=(),
         markers=("/moi-nhat", "/xem-nhieu", "/the-loai"),
     ),
+    "xemphimsexvn": SiteSignature(
+        source_key="xemphimsexvn",
+        display_name="XemPhimSexVN",
+        env_var="XEMPHIMSEXVN_BASE_URL",
+        prefixes=("xemphimsexvn",),
+        candidate_tlds=("blog", "com", "net", "vip", "top", "live", "club", "cc", "tv", "site", "xyz"),
+        telegram_channels=(),
+        markers=("phim-sex-viet-nam", "/api/player", "xemphimsexvn"),
+    ),
+    "sextop1": SiteSignature(
+        source_key="sextop1",
+        display_name="SexTop1",
+        env_var="SEXTOP1_BASE_URL",
+        prefixes=("sextop1",),
+        candidate_tlds=("fail", "net", "me", "vip", "top", "live", "club", "cc", "tv", "site", "xyz"),
+        telegram_channels=(),
+        markers=("sextop1", "tiktok-xxx", "phim-sex-viet"),
+    ),
+    "lauxanh": SiteSignature(
+        source_key="lauxanh",
+        display_name="LauXanh",
+        env_var="LAUXANH_BASE_URL",
+        prefixes=("lauxanh",),
+        candidate_tlds=("cx", "org", "net", "vip", "top", "live", "club", "cc", "tv", "site", "xyz"),
+        telegram_channels=(),
+        markers=("lauxanh", "/video", "Lầu xanh"),
+    ),
 }
 
 
