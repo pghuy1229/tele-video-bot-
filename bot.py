@@ -1154,7 +1154,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 lines.append(f"⚠️ <b>{r.display_name}</b>: <code>{r.active_url}</code> (chưa phản hồi)")
         for m_src in MAINTENANCE_SOURCES:
             lines.append(f"🔧 <b>{SOURCE_LABELS.get(m_src, m_src)}</b>: Đang bảo trì (tạm bỏ qua)")
-        lines.append("\n<i>Hệ thống vẫn tự kiểm tra nền 24/7 mỗi 15 phút.</i>")
+        lines.append("\n<i>Hệ thống tự kiểm tra nền mỗi 12 giờ (và tự kiểm tra ngay khi web lỗi).</i>")
         await msg.edit_text(
             "\n".join(lines),
             parse_mode=ParseMode.HTML,

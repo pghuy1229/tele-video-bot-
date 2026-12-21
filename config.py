@@ -35,7 +35,7 @@ def load_settings() -> Settings:
     admin_raw = os.getenv("ADMIN_CHAT_ID", "").strip()
     admin_chat_id = int(admin_raw) if admin_raw.isdigit() else None
     poll_interval = int(os.getenv("POLL_INTERVAL_SECONDS", "300"))
-    domain_interval = int(os.getenv("DOMAIN_CHECK_INTERVAL_SECONDS", "900"))
+    domain_interval = int(os.getenv("DOMAIN_CHECK_INTERVAL_SECONDS", "43200"))
     max_items_raw = int(os.getenv("MAX_ITEMS_PER_FETCH", "0"))
     max_items = None if max_items_raw <= 0 else max_items_raw
     timeout = float(os.getenv("REQUEST_TIMEOUT", "20"))
