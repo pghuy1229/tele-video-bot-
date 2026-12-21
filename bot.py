@@ -379,8 +379,9 @@ async def send_video_items(
     is_heovl = bool(items and items[0].source == "heovl")
     relay_url = os.getenv("HEOVL_RELAY_URL", "").strip() if is_heovl else ""
     use_proxy = bool(is_heovl and not relay_url)
-    async with make_http_client(timeout=settings.request_timeout, use_proxy=use_proxy, relay_url=relay_url) as img_client:
-        sem = asyncio.Semaphore(6)
+    img_timeout = min(8.0, float(settings.request_timeout))
+    async with make_http_client(timeout=img_timeout, use_proxy=use_proxy, relay_url=relay_url) as img_client:
+        sem = asyncio.Semaphore(12)
 
         async def grab(it: VideoItem):
             if cancel_event and cancel_event.is_set():
@@ -390,42 +391,50 @@ async def send_video_items(
                     return None
                 return await download_thumbnail(img_client, it.thumb_url, referer)
 
-        thumbs = await asyncio.gather(*(grab(it) for it in items))
-
-        for item, thumb_data in zip(items, thumbs):
-            if cancel_event and cancel_event.is_set():
-                return False
-            caption = format_caption(item, label, is_auto=is_auto)
-            kb = build_item_keyboard(context, store, chat_id, item)
-            if thumb_data:
-                img_bytes, filename = thumb_data
-                try:
-                    await _send_with_retry(
-                        lambda b=img_bytes, fn=filename, cap=caption, markup=kb: context.bot.send_photo(
-                            chat_id=chat_id,
-                            photo=InputFile(b, filename=fn),
-                            caption=cap,
-                            parse_mode=ParseMode.HTML,
-                            reply_markup=markup,
+        thumb_tasks = [asyncio.create_task(grab(it)) for it in items]
+        try:
+            for item, thumb_task in zip(items, thumb_tasks):
+                if cancel_event and cancel_event.is_set():
+                    return False
+                thumb_data = await thumb_task
+                if cancel_event and cancel_event.is_set():
+                    return False
+                caption = format_caption(item, label, is_auto=is_auto)
+                kb = build_item_keyboard(context, store, chat_id, item)
+                if thumb_data:
+                    img_bytes, filename = thumb_data
+                    try:
+                        await _send_with_retry(
+                            lambda b=img_bytes, fn=filename, cap=caption, markup=kb: context.bot.send_photo(
+                                chat_id=chat_id,
+                                photo=InputFile(b, filename=fn),
+                                caption=cap,
+                                parse_mode=ParseMode.HTML,
+                                reply_markup=markup,
+                            )
                         )
-                    )
-                    await asyncio.sleep(0.15)
-                    continue
-                except asyncio.CancelledError:
-                    raise
-                except Exception as exc:
-                    logger.warning("send_photo failed for %s: %s", item.page_url, exc)
+                        await asyncio.sleep(0.05)
+                        continue
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        logger.warning("send_photo failed for %s: %s", item.page_url, exc)
 
-            await _send_with_retry(
-                lambda cap=caption, markup=kb: context.bot.send_message(
-                    chat_id=chat_id,
-                    text=cap,
-                    parse_mode=ParseMode.HTML,
-                    reply_markup=markup,
-                    disable_web_page_preview=False,
+                await _send_with_retry(
+                    lambda cap=caption, markup=kb: context.bot.send_message(
+                        chat_id=chat_id,
+                        text=cap,
+                        parse_mode=ParseMode.HTML,
+                        reply_markup=markup,
+                        disable_web_page_preview=False,
+                    )
                 )
-            )
-            await asyncio.sleep(0.15)
+                await asyncio.sleep(0.05)
+        finally:
+            for t in thumb_tasks:
+                if not t.done():
+                    t.cancel()
+            await asyncio.gather(*thumb_tasks, return_exceptions=True)
     return True
 
 
