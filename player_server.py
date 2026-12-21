@@ -164,17 +164,33 @@ class LocalPlayerServer:
 <title>{title}</title>
 <style>
   html,body{{margin:0;padding:0;width:100%;height:100%;background:#000;color:#fff;font-family:sans-serif;display:flex;flex-direction:column}}
-  .bar{{padding:8px 14px;font-size:14px;background:#111;border-bottom:1px solid #222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+  .bar{{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:14px;background:#111;border-bottom:1px solid #222}}
+  .title{{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+  .seek-btn{{background:#222;color:#fff;border:1px solid #444;border-radius:6px;padding:5px 10px;font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0;touch-action:manipulation}}
+  .seek-btn:active{{background:#3a3a3a}}
   video{{width:100%;flex:1;min-height:0;background:#000}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 </head>
 <body>
-<div class="bar">{title}</div>
+<div class="bar">
+  <div class="title">{title}</div>
+  <button class="seek-btn" type="button" onclick="seekBy(-5)">⏪ -5s</button>
+  <button class="seek-btn" type="button" onclick="seekBy(5)">+5s ⏩</button>
+</div>
 <video id="v" controls autoplay playsinline></video>
 <script>
 const src = "{playlist_url}";
 const v = document.getElementById("v");
+function seekBy(sec) {{
+  if (!isFinite(v.currentTime)) return;
+  const dur = isFinite(v.duration) ? v.duration : Infinity;
+  v.currentTime = Math.max(0, Math.min(dur, v.currentTime + sec));
+}}
+document.addEventListener("keydown", (e) => {{
+  if (e.key === "ArrowLeft") {{ e.preventDefault(); seekBy(-5); }}
+  else if (e.key === "ArrowRight") {{ e.preventDefault(); seekBy(5); }}
+}});
 if (Hls.isSupported()) {{
   const hls = new Hls();
   hls.loadSource(src);
