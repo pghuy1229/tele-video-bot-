@@ -50,17 +50,19 @@ logging.basicConfig(
 )
 logger = logging.getLogger("tele_video_bot")
 
-SOURCE_ORDER = ["viet69", "qmhsex", "heovl"]
+SOURCE_ORDER = ["viet69", "qmhsex", "heovl", "cap3"]
 MAINTENANCE_SOURCES: set[str] = set()
 
 
 def is_source_maintenance(source: str) -> bool:
     return source in MAINTENANCE_SOURCES
 
+
 SOURCE_LABELS = {
     "viet69": "Viet69",
     "qmhsex": "QMHSEX",
     "heovl": "HeoVL",
+    "cap3": "Cap3",
 }
 
 
@@ -172,6 +174,7 @@ def build_main_sites_keyboard() -> InlineKeyboardMarkup:
                     "HeoVL (Bảo trì)" if is_source_maintenance("heovl") else "HeoVL",
                     callback_data="site:heovl",
                 ),
+                InlineKeyboardButton("Cap3", callback_data="site:cap3"),
             ],
             [
                 InlineKeyboardButton("🔄 Auto tên miền (3 web)", callback_data="domains:check"),
@@ -220,6 +223,26 @@ async def build_site_submenu_keyboard(
                 row = []
         if row:
             rows.append(row)
+    elif source == "cap3":
+        rows.append(
+            [
+                InlineKeyboardButton("Mới nhất", callback_data="fetch:latest:cap3:1"),
+                InlineKeyboardButton("Xem nhiều", callback_data="fetch:hot:cap3:1"),
+            ]
+        )
+        try:
+            cats = await client.fetch_categories(limit=80)
+        except Exception:
+            cats = []
+        row: List[InlineKeyboardButton] = []
+        for label, url in cats:
+            tok = _store_token(context, url)
+            row.append(InlineKeyboardButton(label[:28], callback_data=f"fetch:cat:cap3:1:{tok}"))
+            if len(row) == 2:
+                rows.append(row)
+                row = []
+        if row:
+            rows.append(row)
     elif source == "heovl":
         base = client.base_url.rstrip("/")
         tok_vn = _store_token(context, f"{base}/categories/viet-nam")
@@ -256,6 +279,10 @@ def build_auto_keyboard(store: StateStore, chat_id: int) -> InlineKeyboardMarkup
                 InlineKeyboardButton(
                     f"HeoVL: {'ON' if 'heovl' in subs else 'OFF'}",
                     callback_data="auto_panel:heovl",
+                ),
+                InlineKeyboardButton(
+                    f"Cap3: {'ON' if 'cap3' in subs else 'OFF'}",
+                    callback_data="auto_panel:cap3",
                 ),
             ],
             [InlineKeyboardButton("Quay lại", callback_data="menu:start")],
@@ -745,6 +772,7 @@ def _tax_source_keyboard(kind: str) -> InlineKeyboardMarkup:
                 InlineKeyboardButton("Viet69", callback_data=f"tax:{kind}:viet69"),
                 InlineKeyboardButton("QMHSEX", callback_data=f"tax:{kind}:qmhsex"),
                 InlineKeyboardButton("HeoVL", callback_data=f"tax:{kind}:heovl"),
+                InlineKeyboardButton("Cap3", callback_data=f"tax:{kind}:cap3"),
             ]
         ]
     )
@@ -957,6 +985,10 @@ async def cmd_heovl(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await cmd_source_menu("heovl", update, context)
 
 
+async def cmd_cap3(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await cmd_source_menu("cap3", update, context)
+
+
 async def track_user_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_chat:
         store: StateStore = context.bot_data["store"]
@@ -1099,6 +1131,8 @@ async def handle_text_choice(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "qmhsex": "qmhsex",
         "3": "heovl",
         "heovl": "heovl",
+        "4": "cap3",
+        "cap3": "cap3",
     }
     src = mapping.get(body.lower())
     if src:
@@ -1395,6 +1429,12 @@ def main() -> None:
         "viet69": Viet69Client(settings.viet69_base_url, timeout=settings.request_timeout),
         "qmhsex": QmhsexClient(settings.qmhsex_base_url, timeout=settings.request_timeout),
         "heovl": HeovlClient(settings.heovl_base_url, timeout=settings.request_timeout),
+        "cap3": QmhsexClient(
+            settings.cap3_base_url,
+            timeout=settings.request_timeout,
+            source_key="cap3",
+            display_name="Cap3",
+        ),
     }
     watcher = DomainWatcher(
         domains_file=settings.domains_file,
@@ -1440,6 +1480,7 @@ def main() -> None:
     app.add_handler(CommandHandler("viet69", cmd_viet69))
     app.add_handler(CommandHandler("qmhsex", cmd_qmhsex))
     app.add_handler(CommandHandler("heovl", cmd_heovl))
+    app.add_handler(CommandHandler("cap3", cmd_cap3))
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_choice))
 

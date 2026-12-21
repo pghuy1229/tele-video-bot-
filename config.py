@@ -28,6 +28,7 @@ class Settings:
     viet69_base_url: str
     qmhsex_base_url: str
     heovl_base_url: str
+    cap3_base_url: str
 
 
 def load_settings() -> Settings:
@@ -67,4 +68,5 @@ def load_settings() -> Settings:
         viet69_base_url=os.getenv("VIET69_BASE_URL", "https://viet69.limo").strip().rstrip("/"),
         qmhsex_base_url=os.getenv("QMHSEX_BASE_URL", "https://qmhsex.men").strip().rstrip("/"),
         heovl_base_url=os.getenv("HEOVL_BASE_URL", "https://heovl.im").strip().rstrip("/"),
+        cap3_base_url=os.getenv("CAP3_BASE_URL", "https://cap3.center").strip().rstrip("/"),
     )

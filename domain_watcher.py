@@ -57,6 +57,15 @@ SITE_SIGNATURES: Dict[str, SiteSignature] = {
         telegram_channels=(),
         markers=("HeoVL", "/categories/", "/videos/"),
     ),
+    "cap3": SiteSignature(
+        source_key="cap3",
+        display_name="Cap3",
+        env_var="CAP3_BASE_URL",
+        prefixes=("cap3",),
+        candidate_tlds=("center", "vip", "top", "live", "club", "win", "lol", "cc", "tv", "net", "pro", "site", "xyz"),
+        telegram_channels=(),
+        markers=("/moi-nhat", "/xem-nhieu", "/the-loai"),
+    ),
 }
 
 

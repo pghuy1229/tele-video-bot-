@@ -156,7 +156,8 @@ def _normalize_ascii(text: str) -> str:
 
 def is_allowed_text(*parts: str) -> bool:
     joined = " ".join(p for p in parts if p)
-    norm = _normalize_ascii(joined)
+    cleaned = re.sub(r"https?://cap3\.[a-z0-9.-]+", " ", joined, flags=re.IGNORECASE)
+    norm = _normalize_ascii(cleaned)
     return not any(re.search(pat, norm) for pat in _BLOCKED_PATTERNS)
 
 
@@ -613,12 +614,17 @@ class Viet69Client:
 
 
 class QmhsexClient:
-    source_key = "qmhsex"
-    display_name = "QMHSEX"
-
-    def __init__(self, base_url: str, timeout: float = 20.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        timeout: float = 20.0,
+        source_key: str = "qmhsex",
+        display_name: str = "QMHSEX",
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.source_key = source_key
+        self.display_name = display_name
 
     def _make_client(self) -> BrowserAsyncClient:
         relay = os.getenv("HEOVL_RELAY_URL", "").strip()
