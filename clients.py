@@ -703,7 +703,7 @@ class QmhsexClient:
         client: httpx.AsyncClient,
         candidates: List[Tuple[str, str, str, str, str]],
     ) -> List[VideoItem]:
-        sem = asyncio.Semaphore(24)
+        sem = asyncio.Semaphore(36)
 
         async def resolve_one(entry: Tuple[str, str, str, str, str]) -> VideoItem:
             item_id, title, page_url, thumb_url, published_at = entry
@@ -875,11 +875,15 @@ class QmhsexClient:
             dur = ""
             if embed_url:
                 try:
-                    e_resp = await client.get(embed_url)
+                    e_resp = await client.get(embed_url, timeout=8.0)
                     if e_resp.status_code == 200:
                         tm = re.search(r'(/api/media/data\.png\?t=[^"\'\s\\]+)', e_resp.text)
                         if tm:
-                            d_resp = await client.get(self.base_url + tm.group(1), headers={"Referer": embed_url})
+                            d_resp = await client.get(
+                                self.base_url + tm.group(1),
+                                headers={"Referer": embed_url},
+                                timeout=8.0,
+                            )
                             if d_resp.status_code == 200:
                                 m3_txt = decode_qmhsex_data_png(d_resp.content)
                                 dur = _sum_m3u8_duration(m3_txt)
