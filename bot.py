@@ -35,7 +35,6 @@ from clients import (
     HeovlClient,
     LauXanhClient,
     QmhsexClient,
-    SexTop1Client,
     Viet69Client,
     XemPhimSexVNClient,
     download_thumbnail,
@@ -53,7 +52,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("tele_video_bot")
 
-SOURCE_ORDER = ["viet69", "qmhsex", "heovl", "cap3", "xemphimsexvn", "sextop1", "lauxanh"]
+SOURCE_ORDER = ["viet69", "qmhsex", "heovl", "cap3", "xemphimsexvn", "lauxanh"]
 MAINTENANCE_SOURCES: set[str] = set()
 
 
@@ -67,7 +66,6 @@ SOURCE_LABELS = {
     "heovl": "HeoVL",
     "cap3": "Cap3",
     "xemphimsexvn": "XemPhimSexVN",
-    "sextop1": "SexTop1",
     "lauxanh": "LauXanh",
 }
 
@@ -184,7 +182,6 @@ def build_main_sites_keyboard() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton("XemPhimSexVN", callback_data="site:xemphimsexvn"),
-                InlineKeyboardButton("SexTop1", callback_data="site:sextop1"),
                 InlineKeyboardButton("LauXanh", callback_data="site:lauxanh"),
             ],
             [
@@ -256,13 +253,6 @@ async def build_site_submenu_keyboard(
             rows.append(row)
     elif source in ("xemphimsexvn", "lauxanh"):
         rows.append([InlineKeyboardButton("Mới nhất", callback_data=f"fetch:latest:{source}:1")])
-    elif source == "sextop1":
-        rows.append(
-            [
-                InlineKeyboardButton("Mới nhất", callback_data="fetch:latest:sextop1:1"),
-                InlineKeyboardButton("Xem nhiều", callback_data="fetch:hot:sextop1:1"),
-            ]
-        )
     elif source == "heovl":
         base = client.base_url.rstrip("/")
         tok_vn = _store_token(context, f"{base}/categories/viet-nam")
@@ -1456,7 +1446,6 @@ def main() -> None:
             display_name="Cap3",
         ),
         "xemphimsexvn": XemPhimSexVNClient(settings.xemphimsexvn_base_url, timeout=settings.request_timeout),
-        "sextop1": SexTop1Client(settings.sextop1_base_url, timeout=settings.request_timeout),
         "lauxanh": LauXanhClient(settings.lauxanh_base_url, timeout=settings.request_timeout),
     }
     watcher = DomainWatcher(
