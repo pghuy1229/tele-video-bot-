@@ -33,7 +33,6 @@ from telegram.ext import (
 from clients import (
     DEFAULT_HEADERS,
     HeovlClient,
-    LauXanhClient,
     QmhsexClient,
     Viet69Client,
     XemPhimSexVNClient,
@@ -52,7 +51,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("tele_video_bot")
 
-SOURCE_ORDER = ["viet69", "qmhsex", "heovl", "cap3", "xemphimsexvn", "lauxanh"]
+SOURCE_ORDER = ["viet69", "qmhsex", "heovl", "cap3", "xemphimsexvn"]
 MAINTENANCE_SOURCES: set[str] = set()
 
 
@@ -66,7 +65,6 @@ SOURCE_LABELS = {
     "heovl": "HeoVL",
     "cap3": "Cap3",
     "xemphimsexvn": "XemPhimSexVN",
-    "lauxanh": "LauXanh",
 }
 
 
@@ -182,7 +180,6 @@ def build_main_sites_keyboard() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton("XemPhimSexVN", callback_data="site:xemphimsexvn"),
-                InlineKeyboardButton("LauXanh", callback_data="site:lauxanh"),
             ],
             [
                 InlineKeyboardButton("🔄 Auto tên miền (3 web)", callback_data="domains:check"),
@@ -251,8 +248,8 @@ async def build_site_submenu_keyboard(
                 row = []
         if row:
             rows.append(row)
-    elif source in ("xemphimsexvn", "lauxanh"):
-        rows.append([InlineKeyboardButton("Mới nhất", callback_data=f"fetch:latest:{source}:1")])
+    elif source == "xemphimsexvn":
+        rows.append([InlineKeyboardButton("Mới nhất", callback_data="fetch:latest:xemphimsexvn:1")])
     elif source == "heovl":
         base = client.base_url.rstrip("/")
         tok_vn = _store_token(context, f"{base}/categories/viet-nam")
@@ -1446,7 +1443,6 @@ def main() -> None:
             display_name="Cap3",
         ),
         "xemphimsexvn": XemPhimSexVNClient(settings.xemphimsexvn_base_url, timeout=settings.request_timeout),
-        "lauxanh": LauXanhClient(settings.lauxanh_base_url, timeout=settings.request_timeout),
     }
     watcher = DomainWatcher(
         domains_file=settings.domains_file,

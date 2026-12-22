@@ -75,15 +75,6 @@ SITE_SIGNATURES: Dict[str, SiteSignature] = {
         telegram_channels=(),
         markers=("phim-sex-viet-nam", "/api/player", "xemphimsexvn"),
     ),
-    "lauxanh": SiteSignature(
-        source_key="lauxanh",
-        display_name="LauXanh",
-        env_var="LAUXANH_BASE_URL",
-        prefixes=("lauxanh",),
-        candidate_tlds=("cx", "org", "net", "vip", "top", "live", "club", "cc", "tv", "site", "xyz"),
-        telegram_channels=(),
-        markers=("lauxanh", "/video", "Lầu xanh"),
-    ),
 }
 
 
