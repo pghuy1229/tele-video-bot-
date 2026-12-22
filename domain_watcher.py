@@ -73,7 +73,7 @@ SITE_SIGNATURES: Dict[str, SiteSignature] = {
         prefixes=("xemphimsexvn",),
         candidate_tlds=("blog", "com", "net", "vip", "top", "live", "club", "cc", "tv", "site", "xyz"),
         telegram_channels=(),
-        markers=("phim-sex-viet-nam", "/api/player", "xemphimsexvn"),
+        markers=("phim-sex-viet-nam", "media.js", "main.js"),
     ),
 }
 
